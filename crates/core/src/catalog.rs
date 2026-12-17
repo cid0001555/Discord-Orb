@@ -29,6 +29,14 @@ pub struct ExecutableEntry {
     pub arguments: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct ThirdPartySku {
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub distributor: String,
+    #[serde(default)]
+    pub id: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DetectableApp {
     pub id: String,
@@ -37,6 +45,8 @@ pub struct DetectableApp {
     pub aliases: Vec<String>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub executables: Vec<ExecutableEntry>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub third_party_skus: Vec<ThirdPartySku>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,17 +124,32 @@ pub struct GameEntry {
     pub name: String,
     pub aliases: Vec<String>,
     pub executables: Vec<ExecutableEntry>,
+    pub steam_skus: Vec<String>,
     pub is_custom: bool,
     pub default_steam_appid: Option<String>,
 }
 
 impl GameEntry {
     pub fn from_detectable(app: &DetectableApp) -> Self {
+        let mut steam_skus = Vec::new();
+        for sku in &app.third_party_skus {
+            if sku.distributor.eq_ignore_ascii_case("steam") {
+                if let Some(id) = sku.id.as_deref().map(str::trim) {
+                    if !id.is_empty()
+                        && id.chars().all(|c| c.is_ascii_digit())
+                        && !steam_skus.iter().any(|s| s == id)
+                    {
+                        steam_skus.push(id.to_string());
+                    }
+                }
+            }
+        }
         Self {
             id: app.id.clone(),
             name: app.name.clone(),
             aliases: app.aliases.clone(),
             executables: app.executables.clone(),
+            steam_skus,
             is_custom: false,
             default_steam_appid: None,
         }
@@ -141,6 +166,7 @@ impl GameEntry {
                 is_launcher: false,
                 arguments: custom.arguments.clone(),
             }],
+            steam_skus: Vec::new(),
             is_custom: true,
             default_steam_appid: custom.steam_appid.clone(),
         }
@@ -337,6 +363,11 @@ mod tests {
                         "os": "linux",
                         "name": "game.x86_64"
                     }
+                ],
+                "third_party_skus": [
+                    { "distributor": "steam", "id": "3230960" },
+                    { "distributor": "epic", "id": "FF2E32" },
+                    { "distributor": "steam", "id": null }
                 ]
             },
             {
@@ -365,6 +396,7 @@ mod tests {
         assert!(example.executables[1].is_launcher);
         assert!(!example.executables[2].is_launcher);
         assert!(example.executables[2].arguments.is_none());
+        assert_eq!(GameEntry::from_detectable(example).steam_skus, vec!["3230960"]);
 
         let minimal = apps.iter().find(|a| a.id == "789").unwrap();
         assert!(minimal.aliases.is_empty());
@@ -392,6 +424,7 @@ mod tests {
                         arguments: None,
                     },
                 ],
+                third_party_skus: vec![],
             },
             DetectableApp {
                 id: "2".into(),
@@ -403,6 +436,7 @@ mod tests {
                     is_launcher: false,
                     arguments: None,
                 }],
+                third_party_skus: vec![],
             },
             DetectableApp {
                 id: "3".into(),
@@ -414,6 +448,7 @@ mod tests {
                     is_launcher: true,
                     arguments: None,
                 }],
+                third_party_skus: vec![],
             },
         ];
 

@@ -12,7 +12,7 @@ use quest_core::catalog::{
     fetch_catalog, BrowserTab, CatalogCache, CatalogIndex, DetectableApp, ExecutableEntry,
 };
 use quest_core::config::{AppConfig, CustomGame};
-use quest_core::runner::{ActiveSession, TimerMode, QUEST_BASE_MINUTES};
+use quest_core::runner::{ActiveSession, StubWindowMode, TimerMode, QUEST_BASE_MINUTES};
 use quest_core::spoofer::{
     locate_stub_binary, resolve_staged_path, sanitize_executable_segments, CleanupReport,
     StageOptions,
@@ -268,13 +268,23 @@ impl QuestRunnerApp {
         if let Some(session) = self.active_session.as_mut() {
             match session.poll_exit() {
                 Ok(Some(status)) => {
-                    finish_reason = Some((
-                        LogLevel::Warn,
-                        format!(
-                            "Process for '{}' (PID {}) exited externally ({status}).",
-                            session.game_name, session.pid
-                        ),
-                    ));
+                    if status.success() {
+                        finish_reason = Some((
+                            LogLevel::Info,
+                            format!(
+                                "Placeholder window for '{}' (PID {}) was closed.",
+                                session.game_name, session.pid
+                            ),
+                        ));
+                    } else {
+                        finish_reason = Some((
+                            LogLevel::Warn,
+                            format!(
+                                "Process for '{}' (PID {}) exited externally ({status}).",
+                                session.game_name, session.pid
+                            ),
+                        ));
+                    }
                 }
                 Ok(None) => {
                     if session.is_timer_expired() {
@@ -356,7 +366,12 @@ impl QuestRunnerApp {
             cleanup_empty_dirs_on_drop: self.config.cleanup_empty_dirs,
         };
 
-        match ActiveSession::start(&opts, exe.arguments.as_deref(), target_duration) {
+        match ActiveSession::start(
+            &opts,
+            exe.arguments.as_deref(),
+            target_duration,
+            self.config.stub_window_mode,
+        ) {
             Ok(session) => {
                 self.banner = None;
                 self.log.info(format!(
@@ -990,6 +1005,44 @@ impl QuestRunnerApp {
                 self.rebuild_filter();
             }
 
+            if cfg!(target_os = "windows") {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("Stub Window Mode:")
+                            .size(12.0)
+                            .color(theme::TEXT_MUTED),
+                    );
+                    ui.add_enabled_ui(!locked, |ui| {
+                        ComboBox::from_id_salt("stub_window_mode")
+                            .selected_text(self.config.stub_window_mode.label())
+                            .show_ui(ui, |ui| {
+                                for mode in [
+                                    StubWindowMode::Visible,
+                                    StubWindowMode::Minimized,
+                                    StubWindowMode::Hidden,
+                                ] {
+                                    if ui
+                                        .selectable_value(
+                                            &mut self.config.stub_window_mode,
+                                            mode,
+                                            mode.label(),
+                                        )
+                                        .changed()
+                                    {
+                                        self.config_dirty = true;
+                                    }
+                                }
+                            });
+                    });
+                    ui.label(
+                        RichText::new("(Discord on Windows expects a real window)")
+                            .size(11.0)
+                            .color(theme::TEXT_MUTED),
+                    );
+                });
+            }
+
             ui.add_space(2.0);
             match &self.detected_stub {
                 Ok(path) => {
@@ -1132,6 +1185,13 @@ impl QuestRunnerApp {
                     );
                 }
             });
+            ui.label(
+                RichText::new(
+                    "Check Discord → Settings → Registered Games to confirm detection (~5–15s).",
+                )
+                .size(11.0)
+                .color(theme::TEXT_MUTED),
+            );
         });
     }
 
@@ -1373,6 +1433,17 @@ impl QuestRunnerApp {
                                 .insert(game.id.clone(), trimmed.to_string());
                         }
                         self.config_dirty = true;
+                    }
+                    for sku in &game.steam_skus {
+                        if self.steam_appid_input.trim() != sku
+                            && ui
+                                .add(Button::new(RichText::new(format!("Use {sku}")).size(11.0)))
+                                .clicked()
+                        {
+                            self.steam_appid_input = sku.clone();
+                            self.config.steam_appids.insert(game.id.clone(), sku.clone());
+                            self.config_dirty = true;
+                        }
                     }
                 });
             });

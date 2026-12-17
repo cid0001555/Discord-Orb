@@ -12,6 +12,32 @@ use crate::CoreError;
 pub const QUEST_BASE_MINUTES: u32 = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum StubWindowMode {
+    #[default]
+    Visible,
+    Minimized,
+    Hidden,
+}
+
+impl StubWindowMode {
+    pub fn as_env_value(self) -> &'static str {
+        match self {
+            Self::Visible => "visible",
+            Self::Minimized => "minimized",
+            Self::Hidden => "hidden",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Visible => "Visible (recommended)",
+            Self::Minimized => "Minimized",
+            Self::Hidden => "Hidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum TimerMode {
     #[default]
     QuestPreset,
@@ -172,6 +198,7 @@ impl ActiveSession {
         stage_opts: &StageOptions,
         raw_arguments: Option<&str>,
         target_duration: Option<Duration>,
+        window_mode: StubWindowMode,
     ) -> Result<Self, CoreError> {
         let mut staged = StagedSession::stage(stage_opts)?;
         let arguments = split_arguments(raw_arguments);
@@ -185,10 +212,12 @@ impl ActiveSession {
 
         #[cfg(target_os = "windows")]
         {
-            use std::os::windows::process::CommandExt;
-            use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
-            cmd.creation_flags(CREATE_NO_WINDOW);
+            cmd.env("QUESTRUNNER_WINDOW_TITLE", &stage_opts.game_name)
+                .env("QUESTRUNNER_WINDOW_MODE", window_mode.as_env_value());
         }
+
+        #[cfg(not(target_os = "windows"))]
+        let _ = window_mode;
 
         #[cfg(target_os = "linux")]
         {

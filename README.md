@@ -24,7 +24,7 @@ A lightweight, native Rust desktop application that launches a zero-overhead idl
     │       ├── catalog.rs     # Public catalog fetch, disk cache, indexed search/filtering
     │       ├── spoofer.rs     # Path sanitization, stub discovery, staging, retry-based cleanup
     │       └── runner.rs      # Process spawn, Windows Job Object / Linux PR_SET_PDEATHSIG, jitter timers
-    ├── stub/                  # quest-stub (tiny zero-dependency idle binary -> quest_stub)
+    ├── stub/                  # quest-stub (tiny idle binary; minimal Win32 window on Windows -> quest_stub)
     │   └── src/main.rs
     └── gui/                   # quest-runner (eframe/egui desktop UI -> questrunner)
         └── src/
@@ -88,5 +88,5 @@ Managed via `directories::ProjectDirs` (`dev.QuestRunner.QuestRunner`):
 
 ## Platform Notes
 
-- **Windows:** `quest_stub` sets `windows_subsystem = "windows"` and is launched with `CREATE_NO_WINDOW` so no console window flashes. Each spawned child is assigned to a Win32 Job Object configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. File deletion retries briefly to handle transient OS/antivirus file handle locks.
+- **Windows:** `quest_stub` uses `windows_subsystem = "windows"` (so no console window ever flashes) and opens a minimal titled Win32 window with a blocking `GetMessageW` loop (~0% CPU) so Discord's Windows game scanner can observe a real window handle and title without altering the process's CLI arguments (the title and `Visible` / `Minimized` / `Hidden` mode are passed via environment variables). Each spawned child is assigned to a Win32 Job Object configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. File deletion retries briefly to handle transient OS/antivirus file handle locks. Make sure Discord Desktop is running with **User Settings → Activity Privacy → Share your detected activities with others** enabled, and confirm detection under **Registered Games**.
 - **Linux:** Copied stubs are assigned `0o755` permissions. Each spawned child configures `prctl(PR_SET_PDEATHSIG, SIGTERM)` via `pre_exec` (with a parent-PID race check) so the kernel stops it if `questrunner` dies unexpectedly. Note that the `eframe`/`rfd` GUI requires standard GTK/X11 or Wayland development libraries when compiling from source.

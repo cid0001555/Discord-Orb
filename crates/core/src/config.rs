@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use directories::UserDirs;
 use serde::{Deserialize, Serialize};
 
-use crate::runner::TimerConfig;
+use crate::runner::{StubWindowMode, TimerConfig};
 use crate::{host_discord_os, project_dirs, write_json_file, CoreError};
 
 const MAX_RECENT_ITEMS: usize = 30;
@@ -45,6 +45,7 @@ pub struct AppConfig {
     pub show_all_os: bool,
     pub cleanup_files_on_stop: bool,
     pub cleanup_empty_dirs: bool,
+    pub stub_window_mode: StubWindowMode,
     pub write_steam_appid: bool,
     pub steam_appids: BTreeMap<String, String>,
     pub timer: TimerConfig,
@@ -61,6 +62,7 @@ impl Default for AppConfig {
             show_all_os: false,
             cleanup_files_on_stop: true,
             cleanup_empty_dirs: true,
+            stub_window_mode: StubWindowMode::default(),
             write_steam_appid: false,
             steam_appids: BTreeMap::new(),
             timer: TimerConfig::default(),
