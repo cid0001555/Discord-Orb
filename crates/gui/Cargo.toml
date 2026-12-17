@@ -1,0 +1,16 @@
+[package]
+name = "quest-runner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "questrunner"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+eframe.workspace = true
+quest-core = { path = "../core" }
+rfd.workspace = true
+tokio.workspace = true

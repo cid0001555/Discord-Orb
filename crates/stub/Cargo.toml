@@ -1,0 +1,9 @@
+[package]
+name = "quest-stub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "quest_stub"
+path = "src/main.rs"
